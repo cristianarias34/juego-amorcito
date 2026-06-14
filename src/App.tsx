@@ -5,7 +5,7 @@ import { AVATARS } from './store/useGameStore';
 import { Award, ShoppingBag, Gift, Settings, AlertTriangle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { FloatingHearts } from './components/FloatingHearts';
-import { playPop, playDing, playTada, playFever } from './utils/audio';
+import { playPop, playDing, playTada, playFever, playAnimalSound } from './utils/audio';
 
 interface FloatingText {
   id: number;
@@ -101,7 +101,7 @@ export default function App() {
 
   const handleClick = (e: React.TouchEvent | React.MouseEvent) => {
     click();
-    playPop();
+    playAnimalSound(currentAvatar);
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     let x: number, y: number;
     if ('touches' in e && e.touches.length > 0) {
@@ -219,7 +219,7 @@ export default function App() {
                     key={av.emoji}
                     onClick={() => {
                       setAvatar(av.emoji);
-                      playPop();
+                      playAnimalSound(av.emoji);
                       setShowAvatarPicker(false);
                     }}
                     className={`flex flex-col items-center gap-1 p-3 rounded-2xl border-2 transition-all ${
