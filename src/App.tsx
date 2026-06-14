@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from './store/useGameStore';
+import { AVATARS } from './store/useGameStore';
 import { Award, ShoppingBag, Gift, Settings, AlertTriangle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { FloatingHearts } from './components/FloatingHearts';
@@ -25,7 +26,8 @@ export default function App() {
     feverTime, activateFever, resetGame,
     achievements, newAchievementId, clearNewAchievement,
     letters, newLetterId, clearNewLetter,
-    offlineEarnings, claimOfflineEarnings } = useGameStore() as any;
+    offlineEarnings, claimOfflineEarnings,
+    currentAvatar, setAvatar } = useGameStore() as any;
 
   const [activeTab, setActiveTab] = useState<'main' | 'shop' | 'letters' | 'achievements'>('main');
   const [shopFilter, setShopFilter] = useState<'animal' | 'dulce' | 'cuidado' | 'cita' | 'regalo'>('animal');
@@ -35,6 +37,7 @@ export default function App() {
   const [popupAchievement, setPopupAchievement] = useState<any>(null);
   const [selectedLetter, setSelectedLetter] = useState<any>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const floatId = useRef(0);
 
   // Offline income
@@ -197,6 +200,44 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* Avatar Picker Modal */}
+      <AnimatePresence>
+        {showAvatarPicker && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative"
+            >
+              <button onClick={() => setShowAvatarPicker(false)} className="absolute top-3 right-4 text-gray-400 hover:text-gray-700 font-black text-2xl">&times;</button>
+              <h3 className="text-xl font-black text-red-800 mb-1">Elige tu Avatar</h3>
+              <p className="text-xs text-rose-400 mb-5 font-medium">¿Con quién quieres jugar hoy? 💕</p>
+              <div className="grid grid-cols-4 gap-3">
+                {AVATARS.map((av) => (
+                  <button
+                    key={av.emoji}
+                    onClick={() => {
+                      setAvatar(av.emoji);
+                      playPop();
+                      setShowAvatarPicker(false);
+                    }}
+                    className={`flex flex-col items-center gap-1 p-3 rounded-2xl border-2 transition-all ${
+                      currentAvatar === av.emoji
+                        ? 'border-red-400 bg-red-50 scale-110 shadow-md'
+                        : 'border-gray-100 hover:border-rose-200 hover:bg-rose-50'
+                    }`}
+                  >
+                    <span className="text-3xl leading-none">{av.emoji}</span>
+                    <span className="text-[10px] font-bold text-gray-500">{av.name}</span>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Settings Modal */}
       <AnimatePresence>
         {showSettings && (
@@ -264,6 +305,9 @@ export default function App() {
           <button onClick={() => setShowSettings(true)} className="p-2 text-rose-400 hover:text-rose-600 bg-rose-50 rounded-full transition-colors">
             <Settings className="w-5 h-5" />
           </button>
+          <button onClick={() => setShowAvatarPicker(true)} className="p-2 text-rose-400 hover:text-rose-600 bg-rose-50 rounded-full transition-colors text-lg leading-none">
+            {currentAvatar}
+          </button>
         </div>
       </div>
 
@@ -276,9 +320,9 @@ export default function App() {
             <motion.h2
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="text-xl font-black text-red-400 mb-2"
-            >¡Toca a Liam! 🐧</motion.h2>
-            <p className="text-sm text-rose-300 mb-8 font-medium">Liam te quiere dar mucho amor</p>
+              className="text-xl font-black text-red-400 mb-1"
+            >¡Toca a {currentAvatar}! {currentAvatar === '🐧' ? '' : ''}</motion.h2>
+            <p className="text-sm text-rose-300 mb-8 font-medium">¡Dale amor y desbloquea sorpresas!</p>
 
             {/* Fever Mode indicator */}
             <AnimatePresence>
@@ -305,7 +349,7 @@ export default function App() {
               className={`relative w-52 h-52 bg-white rounded-full border-4 border-rose-100 flex items-center justify-center transition-shadow ${feverTime > 0 ? 'shadow-[0_0_60px_rgba(244,63,94,0.8)] border-red-400' : 'shadow-[0_20px_60px_-12px_rgba(244,63,94,0.35)] active:shadow-[0_10px_30px_-6px_rgba(244,63,94,0.5)]'}`}
               style={{ touchAction: 'manipulation' }}
             >
-              <span className="text-9xl pointer-events-none leading-none">🐧</span>
+              <span className="text-9xl pointer-events-none leading-none">{currentAvatar}</span>
 
               {/* Floating texts */}
               {floatingTexts.map(ft => (

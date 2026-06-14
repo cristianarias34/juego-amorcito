@@ -48,6 +48,7 @@ interface GameState {
   offlineEarnings: number;
   totalClicks: number;
   totalSurprises: number;
+  currentAvatar: string;
 
   click: () => void;
   tick: (seconds: number) => void;
@@ -59,8 +60,24 @@ interface GameState {
   clearNewLetter: () => void;
   setOfflineEarnings: (amount: number) => void;
   claimOfflineEarnings: () => void;
+  setAvatar: (avatar: string) => void;
   resetGame: () => void;
 }
+
+export const AVATARS = [
+  { emoji: '🐧', name: 'Liam' },
+  { emoji: '🐶', name: 'Perrito' },
+  { emoji: '🐱', name: 'Gatito' },
+  { emoji: '🐼', name: 'Panda' },
+  { emoji: '🐻', name: 'Osito' },
+  { emoji: '🐰', name: 'Conejito' },
+  { emoji: '🦊', name: 'Zorrito' },
+  { emoji: '🐸', name: 'Ranita' },
+  { emoji: '🐨', name: 'Koala' },
+  { emoji: '🦆', name: 'Patito' },
+  { emoji: '🦋', name: 'Mariposa' },
+  { emoji: '🐮', name: 'Vaquita' },
+];
 
 const initialUpgrades: Record<string, Upgrade> = {
   // Dulces (Mostly early game CPS)
@@ -144,6 +161,7 @@ export const useGameStore = create<GameState>()(
       letters: initialLetters,
       newAchievementId: null,
       newLetterId: null,
+      currentAvatar: '🐧',
       totalClicks: 0,
       totalSurprises: 0,
       feverTime: 0,
@@ -224,6 +242,8 @@ export const useGameStore = create<GameState>()(
         };
       }),
 
+      setAvatar: (avatar: string) => set({ currentAvatar: avatar }),
+
       resetGame: () => {
         set({
           amor: 0,
@@ -240,6 +260,7 @@ export const useGameStore = create<GameState>()(
           totalSurprises: 0,
           feverTime: 0,
           offlineEarnings: 0,
+          currentAvatar: '🐧',
         });
       },
 
@@ -314,6 +335,7 @@ export const useGameStore = create<GameState>()(
         letters: state.letters,
         totalClicks: state.totalClicks,
         totalSurprises: state.totalSurprises,
+        currentAvatar: state.currentAvatar,
       }),
     }
   )
