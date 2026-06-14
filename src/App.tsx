@@ -23,14 +23,17 @@ function formatNumber(n: number): string {
 export default function App() {
   const { amor, cps, clickPower, click, tick, upgrades, buyUpgrade,
     feverTime, activateFever, resetGame,
-    achievements, newAchievementId, clearNewAchievement } = useGameStore() as any;
+    achievements, newAchievementId, clearNewAchievement,
+    letters, newLetterId, clearNewLetter,
+    offlineEarnings, claimOfflineEarnings } = useGameStore() as any;
 
-  const [activeTab, setActiveTab] = useState<'main' | 'shop' | 'achievements'>('main');
-  const [shopFilter, setShopFilter] = useState<'animal' | 'dulce' | 'cuidado'>('animal');
+  const [activeTab, setActiveTab] = useState<'main' | 'shop' | 'letters' | 'achievements'>('main');
+  const [shopFilter, setShopFilter] = useState<'animal' | 'dulce' | 'cuidado' | 'cita' | 'regalo'>('animal');
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const [showSurprise, setShowSurprise] = useState(false);
   const [showAchievementPopup, setShowAchievementPopup] = useState(false);
   const [popupAchievement, setPopupAchievement] = useState<any>(null);
+  const [selectedLetter, setSelectedLetter] = useState<any>(null);
   const [showSettings, setShowSettings] = useState(false);
   const floatId = useRef(0);
 
@@ -40,8 +43,8 @@ export default function App() {
     const now = Date.now();
     const secondsAway = Math.floor((now - (state.lastSaved || now)) / 1000);
     if (secondsAway > 5 && state.cps > 0) {
-      const offlineGain = Math.min(secondsAway * state.cps, state.cps * 3600 * 4);
-      state.claimSurprise(offlineGain);
+      const offlineGain = Math.min(secondsAway * state.cps, state.cps * 3600 * 24); // Cap at 24 hours
+      state.setOfflineEarnings(offlineGain);
     }
   }, []);
 
@@ -66,6 +69,21 @@ export default function App() {
       if (ach) {
         setPopupAchievement(ach);
         setShowAchievementPopup(true);
+        playDing();
+        setTimeout(() => {
+          setShowAchievementPopup(false);
+          clearNewAchievement();
+        }, 3000);
+      }
+    }
+  }, [newAchievementId]);
+
+  // New Letter unlocked popup
+  useEffect(() => {
+    if (newLetterId) {
+      const letter = letters[newLetterId];
+      if (letter) {
+        setSelectedLetter(letter);
         playTada();
         confetti({
           particleCount: 150,
@@ -73,13 +91,10 @@ export default function App() {
           origin: { y: 0.6 },
           colors: ['#f43f5e', '#fb7185', '#fda4af', '#fff1f2', '#fde047']
         });
-        setTimeout(() => {
-          setShowAchievementPopup(false);
-          clearNewAchievement();
-        }, 4000);
+        clearNewLetter();
       }
     }
-  }, [newAchievementId]);
+  }, [newLetterId]);
 
   const handleClick = (e: React.TouchEvent | React.MouseEvent) => {
     click();
@@ -120,14 +135,65 @@ export default function App() {
             initial={{ y: -100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -100, opacity: 0 }}
-            className="fixed top-4 left-1/2 z-50 -translate-x-1/2 w-[90vw] max-w-sm bg-white rounded-2xl shadow-2xl border-2 border-red-200 p-4 flex items-center gap-3"
+            className="fixed top-4 left-1/2 z-50 -translate-x-1/2 w-[90vw] max-w-sm bg-white rounded-2xl shadow-2xl border-2 border-yellow-200 p-4 flex items-center gap-3"
           >
             <div className="text-4xl">{popupAchievement.emoji}</div>
             <div>
-              <p className="text-xs font-bold text-red-400 uppercase tracking-wide">¡Logro Desbloqueado!</p>
-              <p className="font-black text-red-800">{popupAchievement.name}</p>
+              <p className="text-xs font-bold text-yellow-500 uppercase tracking-wide">¡Trofeo Desbloqueado!</p>
+              <p className="font-black text-yellow-700">{popupAchievement.name}</p>
             </div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Offline Earnings Modal */}
+      <AnimatePresence>
+        {offlineEarnings > 0 && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative text-center"
+            >
+              <h3 className="text-2xl font-black text-red-600 mb-2">¡Bienvenida de vuelta!</h3>
+              <p className="text-sm text-gray-600 mb-4">Mientras no estabas, tus animales y mejoras siguieron trabajando y recolectaron:</p>
+              <div className="text-4xl font-black text-red-500 mb-6 flex justify-center items-center gap-2">
+                💕 {formatNumber(offlineEarnings)}
+              </div>
+              <button
+                onClick={() => {
+                  playDing();
+                  claimOfflineEarnings();
+                }}
+                className="w-full py-4 rounded-xl bg-red-500 text-white font-bold hover:bg-red-600 transition-colors shadow-lg shadow-red-500/30 text-lg"
+              >
+                ¡Reclamar Amor!
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Selected Letter Modal */}
+      <AnimatePresence>
+        {selectedLetter && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.9, y: 20, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.9, y: 20, opacity: 0 }}
+              className="bg-amber-50 rounded-2xl p-6 w-full max-w-sm shadow-2xl relative border-4 border-amber-200"
+            >
+              <button onClick={() => setSelectedLetter(null)} className="absolute top-2 right-4 text-amber-800/50 hover:text-amber-800 font-black text-3xl transition-colors">&times;</button>
+              <h3 className="text-xl font-black text-amber-900 mb-4 border-b border-amber-200 pb-2 pr-6">💌 {selectedLetter.title}</h3>
+              <p className="text-lg text-amber-950 font-medium italic leading-relaxed whitespace-pre-wrap">
+                "{selectedLetter.secretMessage}"
+              </p>
+              <div className="mt-6 text-right text-sm font-bold text-amber-700/60">
+                Para: Mi niña hermosa
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
@@ -288,14 +354,14 @@ export default function App() {
             </h2>
 
             {/* Category filter */}
-            <div className="flex gap-2 mb-4 bg-rose-100 rounded-2xl p-1">
-              {(['animal', 'dulce', 'cuidado'] as const).map(cat => (
+            <div className="flex flex-wrap gap-2 mb-4 bg-rose-100 rounded-2xl p-2 justify-center">
+              {(['animal', 'dulce', 'cuidado', 'cita', 'regalo'] as const).map(cat => (
                 <button
                   key={cat}
                   onClick={() => setShopFilter(cat)}
-                  className={`flex-1 py-2 rounded-xl text-sm font-bold capitalize transition-all ${shopFilter === cat ? 'bg-white text-red-600 shadow-sm' : 'text-rose-400'}`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize transition-all ${shopFilter === cat ? 'bg-white text-red-600 shadow-sm' : 'text-rose-500 hover:text-rose-700'}`}
                 >
-                  {cat === 'animal' ? '🐾 Animales' : cat === 'dulce' ? '🍬 Dulces' : '💆 Cuidado'}
+                  {cat === 'animal' ? '🐾 Animales' : cat === 'dulce' ? '🍬 Dulces' : cat === 'cuidado' ? '💆 Cuidado' : cat === 'cita' ? '🗺️ Citas' : '🎁 Regalos'}
                 </button>
               ))}
             </div>
@@ -340,38 +406,64 @@ export default function App() {
           </div>
         )}
 
+        {/* LETTERS TAB */}
+        {activeTab === 'letters' && (
+          <div className="px-4 py-4">
+            <h2 className="text-xl font-black text-red-400 text-center mb-1 flex items-center justify-center gap-2">
+              💌 Cartas Secretas
+            </h2>
+            <p className="text-xs text-center text-rose-300 mb-6 font-medium">Reúne amor total para abrir los sobres</p>
+
+            <div className="grid grid-cols-2 gap-3">
+              {Object.values(letters as Record<string, any>).sort((a: any, b: any) => a.requiredAmor - b.requiredAmor).map((letter: any) => (
+                <motion.div
+                  key={letter.id}
+                  onClick={() => {
+                    if (letter.unlocked) {
+                      playPop();
+                      setSelectedLetter(letter);
+                    }
+                  }}
+                  className={`rounded-2xl p-4 flex flex-col items-center justify-center text-center border-2 transition-transform ${letter.unlocked ? 'bg-white border-red-200 shadow-sm hover:scale-105 cursor-pointer active:scale-95' : 'bg-rose-50/50 border-dashed border-rose-200 opacity-60'}`}
+                >
+                  <div className="text-4xl mb-2">{letter.unlocked ? '📬' : '🔒'}</div>
+                  <div className="font-bold text-sm text-red-800 mb-1 leading-tight">{letter.unlocked ? letter.title : 'Carta Cerrada'}</div>
+                  {!letter.unlocked && (
+                    <div className="text-[10px] text-rose-400 font-bold mt-1 uppercase">Req: {formatNumber(letter.requiredAmor)} 💕</div>
+                  )}
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* ACHIEVEMENTS TAB */}
         {activeTab === 'achievements' && (
           <div className="px-4 py-4">
             <h2 className="text-xl font-black text-red-400 text-center mb-1 flex items-center justify-center gap-2">
-              <Award className="w-5 h-5" /> Cartas de Amor
+              <Award className="w-5 h-5" /> Trofeos
             </h2>
-            <p className="text-xs text-center text-rose-300 mb-4 font-medium">Toca para leer el mensaje secreto 💌</p>
+            <p className="text-xs text-center text-rose-300 mb-4 font-medium">Completa retos en el juego</p>
 
             <div className="flex flex-col gap-3">
               {Object.values(achievements as Record<string, any>).map((ach: any) => (
                 <motion.div
                   key={ach.id}
                   layout
-                  className={`rounded-2xl border-2 overflow-hidden ${ach.unlocked ? 'bg-white border-red-200 shadow-sm' : 'bg-gray-50 border-dashed border-gray-200'}`}
+                  className={`rounded-2xl border-2 overflow-hidden ${ach.unlocked ? 'bg-white border-yellow-200 shadow-sm' : 'bg-gray-50 border-dashed border-gray-200'}`}
                 >
-                  <div className="p-4 flex items-start gap-3">
+                  <div className="p-4 flex items-center gap-3">
                     <div className={`text-3xl flex-shrink-0 ${!ach.unlocked ? 'grayscale opacity-40' : ''}`}>
                       {ach.unlocked ? ach.emoji : '🔒'}
                     </div>
                     <div className="flex-1">
-                      <p className={`font-black text-sm ${ach.unlocked ? 'text-red-800' : 'text-gray-400'}`}>
+                      <p className={`font-black text-sm ${ach.unlocked ? 'text-yellow-700' : 'text-gray-400'}`}>
                         {ach.unlocked ? ach.name : '???'}
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">{ach.conditionDescription}</p>
                     </div>
+                    {ach.unlocked && <Award className="w-6 h-6 text-yellow-400" />}
                   </div>
-                  {ach.unlocked && (
-                    <div className="bg-rose-50 border-t border-rose-100 px-4 py-3">
-                      <p className="text-xs text-red-400 font-bold mb-1">💌 Mensaje secreto de Cristian:</p>
-                      <p className="text-sm text-red-700 italic font-medium">"{ach.secretMessage}"</p>
-                    </div>
-                  )}
                 </motion.div>
               ))}
             </div>
@@ -384,24 +476,31 @@ export default function App() {
         <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-rose-100 flex overflow-hidden">
           <button
             onClick={() => setActiveTab('main')}
-            className={`flex-1 py-3.5 flex flex-col items-center gap-1 transition-colors text-xs font-bold ${activeTab === 'main' ? 'bg-red-500 text-white' : 'text-gray-400'}`}
+            className={`flex-1 py-3 flex flex-col items-center gap-1 transition-colors text-[10px] uppercase font-black tracking-wider ${activeTab === 'main' ? 'bg-red-500 text-white' : 'text-gray-400 hover:bg-rose-50'}`}
           >
-            <span className="text-xl">🐧</span>
+            <span className="text-xl leading-none">🐧</span>
             <span>Liam</span>
           </button>
           <button
             onClick={() => setActiveTab('shop')}
-            className={`flex-1 py-3.5 flex flex-col items-center gap-1 transition-colors text-xs font-bold ${activeTab === 'shop' ? 'bg-red-500 text-white' : 'text-gray-400'}`}
+            className={`flex-1 py-3 flex flex-col items-center gap-1 transition-colors text-[10px] uppercase font-black tracking-wider ${activeTab === 'shop' ? 'bg-red-500 text-white' : 'text-gray-400 hover:bg-rose-50'}`}
           >
             <ShoppingBag className="w-5 h-5" />
             <span>Tienda</span>
           </button>
           <button
+            onClick={() => setActiveTab('letters')}
+            className={`flex-1 py-3 flex flex-col items-center gap-1 transition-colors text-[10px] uppercase font-black tracking-wider ${activeTab === 'letters' ? 'bg-red-500 text-white' : 'text-gray-400 hover:bg-rose-50'}`}
+          >
+            <span className="text-xl leading-none">💌</span>
+            <span>Cartas</span>
+          </button>
+          <button
             onClick={() => setActiveTab('achievements')}
-            className={`flex-1 py-3.5 flex flex-col items-center gap-1 transition-colors text-xs font-bold ${activeTab === 'achievements' ? 'bg-red-500 text-white' : 'text-gray-400'}`}
+            className={`flex-1 py-3 flex flex-col items-center gap-1 transition-colors text-[10px] uppercase font-black tracking-wider ${activeTab === 'achievements' ? 'bg-red-500 text-white' : 'text-gray-400 hover:bg-rose-50'}`}
           >
             <Award className="w-5 h-5" />
-            <span>Logros</span>
+            <span>Trofeos</span>
           </button>
         </div>
       </div>

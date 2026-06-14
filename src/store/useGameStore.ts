@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+export type UpgradeCategory = 'animal' | 'dulce' | 'cuidado' | 'cita' | 'regalo';
+
 export interface Upgrade {
   id: string;
   name: string;
@@ -11,17 +13,24 @@ export interface Upgrade {
   clickPowerIncrease?: number;
   count: number;
   emoji: string;
-  category: 'animal' | 'dulce' | 'cuidado';
+  category: UpgradeCategory;
 }
 
 export interface Achievement {
   id: string;
   name: string;
   conditionDescription: string;
-  secretMessage: string;
   unlocked: boolean;
   unlockedAt?: number;
   emoji: string;
+}
+
+export interface Letter {
+  id: string;
+  requiredAmor: number;
+  title: string;
+  secretMessage: string;
+  unlocked: boolean;
 }
 
 interface GameState {
@@ -32,8 +41,13 @@ interface GameState {
   lastSaved: number;
   upgrades: Record<string, Upgrade>;
   achievements: Record<string, Achievement>;
+  letters: Record<string, Letter>;
   newAchievementId: string | null;
+  newLetterId: string | null;
   feverTime: number;
+  offlineEarnings: number;
+  totalClicks: number;
+  totalSurprises: number;
 
   click: () => void;
   tick: (seconds: number) => void;
@@ -42,57 +56,79 @@ interface GameState {
   claimSurprise: (amount: number) => void;
   activateFever: () => void;
   clearNewAchievement: () => void;
+  clearNewLetter: () => void;
+  setOfflineEarnings: (amount: number) => void;
+  claimOfflineEarnings: () => void;
   resetGame: () => void;
 }
 
 const initialUpgrades: Record<string, Upgrade> = {
-  // Dulces
-  'chocolate': { id: 'chocolate', name: 'Barrita de Chocolate', description: '+2 Amor/clic', baseCost: 50, costMultiplier: 1.4, clickPowerIncrease: 2, count: 0, emoji: '🍫', category: 'dulce' },
-  'gomitas': { id: 'gomitas', name: 'Bolsita de Gomitas', description: '5 Amor/seg', baseCost: 150, costMultiplier: 1.15, cpsIncrease: 5, count: 0, emoji: '🍬', category: 'dulce' },
-  'helado': { id: 'helado', name: 'Helado de Fresa', description: '15 Amor/seg', baseCost: 800, costMultiplier: 1.15, cpsIncrease: 15, count: 0, emoji: '🍦', category: 'dulce' },
-  'donut': { id: 'donut', name: 'Donut Rosado', description: '50 Amor/seg', baseCost: 3000, costMultiplier: 1.15, cpsIncrease: 50, count: 0, emoji: '🍩', category: 'dulce' },
-  'pastel': { id: 'pastel', name: 'Pastelito de Cumpleaños', description: '200 Amor/seg', baseCost: 15000, costMultiplier: 1.15, cpsIncrease: 200, count: 0, emoji: '🎂', category: 'dulce' },
-  'macaron': { id: 'macaron', name: 'Macarons Franceses', description: '1,000 Amor/seg', baseCost: 80000, costMultiplier: 1.15, cpsIncrease: 1000, count: 0, emoji: '🫐', category: 'dulce' },
+  // Dulces (Mostly early game CPS)
+  'chocolate': { id: 'chocolate', name: 'Barrita de Chocolate', description: '+2 Amor/clic', baseCost: 50, costMultiplier: 1.5, clickPowerIncrease: 2, count: 0, emoji: '🍫', category: 'dulce' },
+  'gomitas': { id: 'gomitas', name: 'Bolsita de Gomitas', description: '5 Amor/seg', baseCost: 200, costMultiplier: 1.25, cpsIncrease: 5, count: 0, emoji: '🍬', category: 'dulce' },
+  'helado': { id: 'helado', name: 'Helado de Fresa', description: '20 Amor/seg', baseCost: 1500, costMultiplier: 1.25, cpsIncrease: 20, count: 0, emoji: '🍦', category: 'dulce' },
+  'donut': { id: 'donut', name: 'Donut Rosado', description: '80 Amor/seg', baseCost: 8000, costMultiplier: 1.25, cpsIncrease: 80, count: 0, emoji: '🍩', category: 'dulce' },
+  'pastel': { id: 'pastel', name: 'Pastel de Cumpleaños', description: '300 Amor/seg', baseCost: 40000, costMultiplier: 1.25, cpsIncrease: 300, count: 0, emoji: '🎂', category: 'dulce' },
+  'macaron': { id: 'macaron', name: 'Macarons Mágicos', description: '1,500 Amor/seg', baseCost: 250000, costMultiplier: 1.25, cpsIncrease: 1500, count: 0, emoji: '🫐', category: 'dulce' },
+  'cascada-chocolate': { id: 'cascada-chocolate', name: 'Cascada de Chocolate', description: '10,000 Amor/seg', baseCost: 2000000, costMultiplier: 1.25, cpsIncrease: 10000, count: 0, emoji: '⛲', category: 'dulce' },
 
-  // Animales (potenciadores de clic)
-  'gato': { id: 'gato', name: 'Gatito Naranja', description: '+10 Amor/clic', baseCost: 500, costMultiplier: 1.5, clickPowerIncrease: 10, count: 0, emoji: '🐱', category: 'animal' },
-  'conejo': { id: 'conejo', name: 'Conejito Blanco', description: '+25 Amor/clic', baseCost: 2000, costMultiplier: 1.5, clickPowerIncrease: 25, count: 0, emoji: '🐰', category: 'animal' },
-  'lola': { id: 'lola', name: 'Lola (Nuestra Hija) 🩷', description: '+100 Amor/clic', baseCost: 10000, costMultiplier: 1.5, clickPowerIncrease: 100, count: 0, emoji: '🎀', category: 'animal' },
-  'pinguino-amigo': { id: 'pinguino-amigo', name: 'Amigo de Liam', description: '+200 Amor/clic', baseCost: 50000, costMultiplier: 1.5, clickPowerIncrease: 200, count: 0, emoji: '🐧', category: 'animal' },
-  'unicornio': { id: 'unicornio', name: 'Unicornio Mágico', description: '+500 Amor/clic', baseCost: 200000, costMultiplier: 1.6, clickPowerIncrease: 500, count: 0, emoji: '🦄', category: 'animal' },
-  'oso': { id: 'oso', name: 'Osito Peluche', description: '5,000 Amor/seg', baseCost: 500000, costMultiplier: 1.15, cpsIncrease: 5000, count: 0, emoji: '🐻', category: 'animal' },
-  'capibara': { id: 'capibara', name: 'Capibara Relajado', description: '20,000 Amor/seg', baseCost: 2000000, costMultiplier: 1.15, cpsIncrease: 20000, count: 0, emoji: '🦫', category: 'animal' },
-  'dragon': { id: 'dragon', name: 'Dragón de Amor', description: '+2,000 Amor/clic', baseCost: 5000000, costMultiplier: 1.6, clickPowerIncrease: 2000, count: 0, emoji: '🐉', category: 'animal' },
-  'delfin': { id: 'delfin', name: 'Delfín Saltarín', description: '100,000 Amor/seg', baseCost: 20000000, costMultiplier: 1.15, cpsIncrease: 100000, count: 0, emoji: '🐬', category: 'animal' },
-  'elefante': { id: 'elefante', name: 'Elefantito Rosa', description: '+10,000 Amor/clic', baseCost: 100000000, costMultiplier: 1.6, clickPowerIncrease: 10000, count: 0, emoji: '🐘', category: 'animal' },
+  // Animales (Potenciadores de Clic)
+  'gato': { id: 'gato', name: 'Gatito Naranja', description: '+15 Amor/clic', baseCost: 1000, costMultiplier: 1.6, clickPowerIncrease: 15, count: 0, emoji: '🐱', category: 'animal' },
+  'conejo': { id: 'conejo', name: 'Conejito Blanco', description: '+50 Amor/clic', baseCost: 5000, costMultiplier: 1.6, clickPowerIncrease: 50, count: 0, emoji: '🐰', category: 'animal' },
+  'lola': { id: 'lola', name: 'Lola (Nuestra Hija) 🩷', description: '+300 Amor/clic', baseCost: 40000, costMultiplier: 1.6, clickPowerIncrease: 300, count: 0, emoji: '🎀', category: 'animal' },
+  'pinguino-amigo': { id: 'pinguino-amigo', name: 'Amigo de Liam', description: '+1,500 Amor/clic', baseCost: 300000, costMultiplier: 1.6, clickPowerIncrease: 1500, count: 0, emoji: '🐧', category: 'animal' },
+  'capibara': { id: 'capibara', name: 'Capibara Relajado', description: '+10,000 Amor/clic', baseCost: 3000000, costMultiplier: 1.6, clickPowerIncrease: 10000, count: 0, emoji: '🦫', category: 'animal' },
+  'unicornio': { id: 'unicornio', name: 'Unicornio Mágico', description: '+80,000 Amor/clic', baseCost: 35000000, costMultiplier: 1.65, clickPowerIncrease: 80000, count: 0, emoji: '🦄', category: 'animal' },
+  'dragon': { id: 'dragon', name: 'Dragón Guardián', description: '+500,000 Amor/clic', baseCost: 500000000, costMultiplier: 1.7, clickPowerIncrease: 500000, count: 0, emoji: '🐉', category: 'animal' },
 
-  // Cuidado personal
-  'mascarilla': { id: 'mascarilla', name: 'Mascarilla Facial', description: '500 Amor/seg', baseCost: 7000, costMultiplier: 1.15, cpsIncrease: 500, count: 0, emoji: '💆‍♀️', category: 'cuidado' },
-  'spa': { id: 'spa', name: 'Día de Spa Completo', description: '2,000 Amor/seg', baseCost: 30000, costMultiplier: 1.15, cpsIncrease: 2000, count: 0, emoji: '🛁', category: 'cuidado' },
-  'perfume': { id: 'perfume', name: 'Perfume de Rosas', description: '+300 Amor/clic', baseCost: 150000, costMultiplier: 1.5, clickPowerIncrease: 300, count: 0, emoji: '🌹', category: 'cuidado' },
+  // Cuidado Personal (Mid-game CPS)
+  'mascarilla': { id: 'mascarilla', name: 'Mascarilla Relajante', description: '500 Amor/seg', baseCost: 15000, costMultiplier: 1.25, cpsIncrease: 500, count: 0, emoji: '💆‍♀️', category: 'cuidado' },
+  'spa': { id: 'spa', name: 'Día de Spa', description: '3,000 Amor/seg', baseCost: 120000, costMultiplier: 1.25, cpsIncrease: 3000, count: 0, emoji: '🛁', category: 'cuidado' },
+  'perfume': { id: 'perfume', name: 'Perfume Caro', description: '15,000 Amor/seg', baseCost: 800000, costMultiplier: 1.25, cpsIncrease: 15000, count: 0, emoji: '🌹', category: 'cuidado' },
+  'masaje': { id: 'masaje', name: 'Masaje Completo', description: '80,000 Amor/seg', baseCost: 5000000, costMultiplier: 1.25, cpsIncrease: 80000, count: 0, emoji: '💆‍♂️', category: 'cuidado' },
+
+  // Citas (Late Game CPS)
+  'cine': { id: 'cine', name: 'Cita en el Cine', description: '500,000 Amor/seg', baseCost: 50000000, costMultiplier: 1.3, cpsIncrease: 500000, count: 0, emoji: '🍿', category: 'cita' },
+  'playa': { id: 'playa', name: 'Viaje a la Playa', description: '3,000,000 Amor/seg', baseCost: 400000000, costMultiplier: 1.3, cpsIncrease: 3000000, count: 0, emoji: '🏖️', category: 'cita' },
+  'cena-romantica': { id: 'cena-romantica', name: 'Cena de Lujo', description: '15,000,000 Amor/seg', baseCost: 2500000000, costMultiplier: 1.3, cpsIncrease: 15000000, count: 0, emoji: '🍷', category: 'cita' },
+  'viaje-paris': { id: 'viaje-paris', name: 'Viaje a París', description: '100 Millones Amor/seg', baseCost: 20000000000, costMultiplier: 1.35, cpsIncrease: 100000000, count: 0, emoji: '🗼', category: 'cita' },
+
+  // Regalos Especiales (End Game / Ultra Expensive)
+  'rosas': { id: 'rosas', name: '1000 Rosas Rojas', description: '+2 Millones Amor/clic', baseCost: 80000000, costMultiplier: 1.7, clickPowerIncrease: 2000000, count: 0, emoji: '💐', category: 'regalo' },
+  'peluche-gigante': { id: 'peluche-gigante', name: 'Peluche Gigante', description: '+15 Millones Amor/clic', baseCost: 800000000, costMultiplier: 1.7, clickPowerIncrease: 15000000, count: 0, emoji: '🧸', category: 'regalo' },
+  'joyas': { id: 'joyas', name: 'Collar de Diamantes', description: '500 Millones Amor/seg', baseCost: 150000000000, costMultiplier: 1.4, cpsIncrease: 500000000, count: 0, emoji: '💎', category: 'regalo' },
+  'casa': { id: 'casa', name: 'Nuestra Propia Casa', description: '5 Billones Amor/seg', baseCost: 2000000000000, costMultiplier: 1.5, cpsIncrease: 5000000000, count: 0, emoji: '🏡', category: 'regalo' },
+  'anillo-promesa': { id: 'anillo-promesa', name: 'Anillo de Promesa', description: '+100 Billones Amor/clic', baseCost: 50000000000000, costMultiplier: 2.0, clickPowerIncrease: 100000000000, count: 0, emoji: '💍', category: 'regalo' },
 };
 
 const initialAchievements: Record<string, Achievement> = {
-  'primer-toque': { id: 'primer-toque', name: 'El Primer Toque', conditionDescription: 'Acaricia a Liam por primera vez.', secretMessage: 'Así como este primer clic, tú también llegaste a mi vida y lo cambió todo. Te amo, Nicole.', unlocked: false, emoji: '🐧' },
-  '100-amor': { id: '100-amor', name: 'Amor Pequeñito', conditionDescription: 'Consigue 100 Puntos de Amor.', secretMessage: '100 punticos de amor para la niña más hermosa del universo. ¡Sigue así mi chaparrita!', unlocked: false, emoji: '💕' },
-  '500-amor': { id: '500-amor', name: 'Corazón Creciente', conditionDescription: 'Consigue 500 Puntos de Amor.', secretMessage: 'Cada día junto a ti mi amor crece más y más. Igual que estos puntos. Mi bebé hermosa.', unlocked: false, emoji: '❤️' },
-  'primer-compra': { id: 'primer-compra', name: 'Compradora Nata', conditionDescription: 'Compra tu primera mejora.', secretMessage: '¡Sabía que te gustaría gastar! Te amo, mi reina preciosa.', unlocked: false, emoji: '🛍️' },
-  'aniversario': { id: 'aniversario', name: '📅 24 de Noviembre', conditionDescription: 'Consigue 2,411 Puntos de Amor.', secretMessage: 'El 24 de noviembre de 2025 fue el día más bonito de mi vida. Gracias por ser mía, Nicole.', unlocked: false, emoji: '📅' },
-  'numero-63': { id: 'numero-63', name: '✨ Nuestro Número', conditionDescription: 'Consigue 6,363 Puntos de Amor.', secretMessage: 'El 63 no es solo un número. Es nuestro número. C + N = ❤️', unlocked: false, emoji: '✨' },
-  '10000-amor': { id: '10000-amor', name: 'Lluvia de Amor', conditionDescription: 'Consigue 10,000 Puntos de Amor.', secretMessage: 'Wow, cuánto amor. Pero sigue siendo menos del que yo te tengo a ti, mi chocolatito.', unlocked: false, emoji: '🌧️' },
-  'beso-barbilla': { id: 'beso-barbilla', name: '🎯 Puntería Fallida', conditionDescription: 'Compra 5 mejoras en total.', secretMessage: '¿Te acuerdas de nuestro primer beso? Como eres tan chiquita calculé mal y te lo di en la barbilla... ¡y yo estaba rojo como tomate! Jajaja. Te amo mi enanita pechocha.', unlocked: false, emoji: '🎯' },
-  'aprender-besar': { id: 'aprender-besar', name: '💋 La Práctica Hace al Maestro', conditionDescription: 'Consigue 50,000 Puntos de Amor.', secretMessage: 'Nunca voy a olvidar esas 3 semanas súper nervioso aprendiendo a besarte bien. Todo valió la pena por ti, mi bebé.', unlocked: false, emoji: '💋' },
-  'cn-amor': { id: 'cn-amor', name: 'C + N = ❤️', conditionDescription: 'Compra 10 mejoras en total.', secretMessage: 'Tú y yo juntos para siempre. Te amo muchísimo, Nicole.', unlocked: false, emoji: '💑' },
-  '100000-amor': { id: '100000-amor', name: 'Océano de Amor', conditionDescription: 'Consigue 100,000 Puntos de Amor.', secretMessage: 'Si el amor fuera agua, yo tendría un océano entero para ti. Mi amorcito, mi todo.', unlocked: false, emoji: '🌊' },
-  'primer-animal': { id: 'primer-animal', name: 'Amante de Animales', conditionDescription: 'Compra tu primer animal.', secretMessage: 'Igual que tú coleccionas animalitos, yo te colecciono a ti en mi corazón. Mi unirvesoo.', unlocked: false, emoji: '🐾' },
-  'lola-desbloqueada': { id: 'lola-desbloqueada', name: '🎀 Lola al Rescate', conditionDescription: 'Compra a Lola en la tienda.', secretMessage: '¡Lola está muy contenta de ayudar! Así como ella, yo siempre voy a estar aquí para ti, Nicole.', unlocked: false, emoji: '🎀' },
-  '1m-amor': { id: '1m-amor', name: 'Millonaria de Amor', conditionDescription: 'Consigue 1,000,000 Puntos de Amor.', secretMessage: '¡Un millón de puntos! Pero ni así alcanzan para medir cuánto te quiero, mi niña hermosa.', unlocked: false, emoji: '💰' },
-  'unicornio-desbloqueado': { id: 'unicornio-desbloqueado', name: '🦄 Magia Pura', conditionDescription: 'Compra el Unicornio Mágico.', secretMessage: 'Tú eres más mágica que cualquier unicornio del mundo. Te amo, mi reina preciosa.', unlocked: false, emoji: '🦄' },
-  'liam-veloz': { id: 'liam-veloz', name: '⚡ Liam Turbo', conditionDescription: 'Haz 100 clics al capibara.', secretMessage: '¡Qué rápidas esas manitas! Igual que cuando me escribes cuando extrañas. Mi peque hermocha.', unlocked: false, emoji: '⚡' },
-  '10m-amor': { id: '10m-amor', name: 'Imperio del Amor', conditionDescription: 'Consigue 10,000,000 Puntos de Amor.', secretMessage: 'Ya tienes un imperio entero construido con amor. Y yo soy el súbdito más feliz del mundo. Te amo Nicole.', unlocked: false, emoji: '👑' },
-  'sin-parar': { id: 'sin-parar', name: '🔥 Imparable', conditionDescription: 'Compra 25 mejoras en total.', secretMessage: 'Igual que tú eres imparable. Siempre vas por más y me enamoras más cada día. Mi todoo, mi unirvesoo.', unlocked: false, emoji: '🔥' },
-  'surprise-master': { id: 'surprise-master', name: '🎁 Cazadora de Regalos', conditionDescription: 'Reclama 5 regalos sorpresa.', secretMessage: 'A ti te encantan las sorpresas. Por eso te traje este juego. Te amo mucho, mi bebe baby.', unlocked: false, emoji: '🎁' },
-  '100m-amor': { id: '100m-amor', name: '🌟 Leyenda del Amor', conditionDescription: 'Consigue 100,000,000 Puntos de Amor.', secretMessage: '¡LEYENDA! Pero no eres leyenda por los puntos... eres leyenda porque eres la persona más especial de mi vida. Siempre. Te amo infinito, Nicole. ♾️', unlocked: false, emoji: '🌟' },
+  'primer-click': { id: 'primer-click', name: 'Hola Liam', conditionDescription: 'Acaricia a Liam por primera vez.', unlocked: false, emoji: '👋' },
+  '100-clics': { id: '100-clics', name: 'Dedo Inquieto', conditionDescription: 'Haz 100 clics en total.', unlocked: false, emoji: '👆' },
+  '1000-clics': { id: '1000-clics', name: 'Dedos de Acero', conditionDescription: 'Haz 1,000 clics en total.', unlocked: false, emoji: '🦾' },
+  '10000-clics': { id: '10000-clics', name: 'Máquina de Tocar', conditionDescription: 'Haz 10,000 clics en total.', unlocked: false, emoji: '⚡' },
+  'primer-compra': { id: 'primer-compra', name: 'Compradora', conditionDescription: 'Compra tu primera mejora.', unlocked: false, emoji: '🛍️' },
+  '50-mejoras': { id: '50-mejoras', name: 'Adicta a las Compras', conditionDescription: 'Compra 50 mejoras en total.', unlocked: false, emoji: '🛒' },
+  '100-mejoras': { id: '100-mejoras', name: 'Dueña del Centro Comercial', conditionDescription: 'Compra 100 mejoras en total.', unlocked: false, emoji: '🏢' },
+  'primer-animal': { id: 'primer-animal', name: 'Amante de los Animales', conditionDescription: 'Compra tu primer animal.', unlocked: false, emoji: '🐾' },
+  'zoologico': { id: 'zoologico', name: 'Zoológico Propio', conditionDescription: 'Ten al menos 10 animales en total.', unlocked: false, emoji: '🦁' },
+  'cazador-sorpresas': { id: 'cazador-sorpresas', name: 'Cazadora de Regalos', conditionDescription: 'Abre 5 regalos sorpresa.', unlocked: false, emoji: '🎁' },
+  'maestra-sorpresas': { id: 'maestra-sorpresas', name: 'Maestra de las Sorpresas', conditionDescription: 'Abre 25 regalos sorpresa.', unlocked: false, emoji: '🎊' },
+  'millonaria': { id: 'millonaria', name: 'Millonaria', conditionDescription: 'Consigue 1 Millón de puntos de amor en total.', unlocked: false, emoji: '💰' },
+  'billonaria': { id: 'billonaria', name: 'Billonaria', conditionDescription: 'Consigue 1 Billón de puntos de amor en total.', unlocked: false, emoji: '🏦' },
+  'viajera': { id: 'viajera', name: 'Trotamundos', conditionDescription: 'Desbloquea el Viaje a París.', unlocked: false, emoji: '✈️' },
+  'futuro': { id: 'futuro', name: 'Pensando en el Futuro', conditionDescription: 'Desbloquea Nuestra Propia Casa.', unlocked: false, emoji: '🔑' },
+};
+
+const initialLetters: Record<string, Letter> = {
+  'carta-1': { id: 'carta-1', requiredAmor: 1, title: 'El Comienzo', secretMessage: 'Así como este primer clic, tú también llegaste a mi vida y lo cambió todo. Te amo, Nicole.', unlocked: false },
+  'carta-2': { id: 'carta-2', requiredAmor: 1000, title: 'Amor Creciente', secretMessage: '1000 punticos de amor. Cada día junto a ti mi amor crece más y más. Mi bebé hermosa.', unlocked: false },
+  'carta-3': { id: 'carta-3', requiredAmor: 2411, title: '24 de Noviembre', secretMessage: 'El 24 de noviembre de 2025 fue el día más bonito de mi vida. Gracias por ser mía, Nicole.', unlocked: false },
+  'carta-4': { id: 'carta-4', requiredAmor: 6363, title: 'Nuestro Número', secretMessage: 'El 63 no es solo un número. Es nuestro número. C + N = ❤️', unlocked: false },
+  'carta-5': { id: 'carta-5', requiredAmor: 50000, title: 'Aquel Primer Beso', secretMessage: 'Nunca voy a olvidar esas 3 semanas súper nervioso aprendiendo a besarte bien y cuando te di en la barbilla. Todo valió la pena por ti, mi bebé.', unlocked: false },
+  'carta-6': { id: 'carta-6', requiredAmor: 500000, title: 'Medio Millón', secretMessage: 'Medio millón de puntos. Eres tan especial, mi enanita pechocha. Siempre vas por más y me enamoras más.', unlocked: false },
+  'carta-7': { id: 'carta-7', requiredAmor: 5000000, title: 'Un Océano', secretMessage: 'Si el amor fuera agua, yo tendría un océano entero para ti. Mi amorcito, mi todo. Mi unirvesoo.', unlocked: false },
+  'carta-8': { id: 'carta-8', requiredAmor: 100000000, title: 'Cien Millones', secretMessage: 'Ya tienes un imperio construido de amor. Y yo soy el súbdito más feliz del mundo. Te amo Nicole.', unlocked: false },
+  'carta-9': { id: 'carta-9', requiredAmor: 10000000000, title: 'Infinito', secretMessage: 'Diez billones... el juego se va quedando sin números, pero mi amor por ti nunca terminará. Te amo para toda la vida.', unlocked: false },
 };
 
 export const useGameStore = create<GameState>()(
@@ -105,27 +141,30 @@ export const useGameStore = create<GameState>()(
       lastSaved: Date.now(),
       upgrades: initialUpgrades,
       achievements: initialAchievements,
+      letters: initialLetters,
       newAchievementId: null,
+      newLetterId: null,
       totalClicks: 0,
       totalSurprises: 0,
       feverTime: 0,
+      offlineEarnings: 0,
 
       click: () => {
-        set((state: any) => {
+        set((state) => {
           const power = state.feverTime > 0 ? state.clickPower * 5 : state.clickPower;
           return {
             amor: state.amor + power,
             totalAmor: state.totalAmor + power,
-            totalClicks: (state.totalClicks || 0) + 1,
+            totalClicks: state.totalClicks + 1,
           };
         });
         get().checkAchievements();
       },
 
       tick: (seconds: number) => {
-        set((state: any) => {
+        set((state) => {
           const earned = state.cps * seconds;
-          const newFever = Math.max(0, (state.feverTime || 0) - seconds);
+          const newFever = Math.max(0, state.feverTime - seconds);
           if (earned === 0 && newFever === state.feverTime) return state;
           return {
             amor: state.amor + earned,
@@ -138,7 +177,7 @@ export const useGameStore = create<GameState>()(
       },
 
       buyUpgrade: (id: string) => {
-        set((state: any) => {
+        set((state) => {
           const upgrade = state.upgrades[id];
           if (!upgrade) return state;
           const cost = Math.floor(upgrade.baseCost * Math.pow(upgrade.costMultiplier, upgrade.count));
@@ -154,23 +193,36 @@ export const useGameStore = create<GameState>()(
       },
 
       claimSurprise: (amount: number) => {
-        set((state: any) => ({
+        set((state) => ({
           amor: state.amor + amount,
           totalAmor: state.totalAmor + amount,
-          totalSurprises: (state.totalSurprises || 0) + 1,
+          totalSurprises: state.totalSurprises + 1,
         }));
         get().checkAchievements();
       },
 
       activateFever: () => {
-        set((state: any) => ({
-          feverTime: 10, // 10 seconds of fever
-          totalSurprises: (state.totalSurprises || 0) + 1,
+        set((state) => ({
+          feverTime: 10,
+          totalSurprises: state.totalSurprises + 1,
         }));
         get().checkAchievements();
       },
 
       clearNewAchievement: () => set({ newAchievementId: null }),
+      clearNewLetter: () => set({ newLetterId: null }),
+      
+      setOfflineEarnings: (amount: number) => set({ offlineEarnings: amount }),
+      
+      claimOfflineEarnings: () => set((state) => {
+        const earnings = state.offlineEarnings;
+        if (earnings <= 0) return state;
+        return {
+          amor: state.amor + earnings,
+          totalAmor: state.totalAmor + earnings,
+          offlineEarnings: 0,
+        };
+      }),
 
       resetGame: () => {
         set({
@@ -181,22 +233,27 @@ export const useGameStore = create<GameState>()(
           lastSaved: Date.now(),
           upgrades: initialUpgrades,
           achievements: initialAchievements,
+          letters: initialLetters,
           newAchievementId: null,
+          newLetterId: null,
           totalClicks: 0,
           totalSurprises: 0,
           feverTime: 0,
+          offlineEarnings: 0,
         });
       },
 
       checkAchievements: () => {
-        set((state: any) => {
+        set((state) => {
           let updated = false;
+          
+          // Check Achievements
           const newAchievements = { ...state.achievements };
           let newAchievementId = state.newAchievementId;
-          const totalUpgradesBought = Object.values(state.upgrades as Record<string, Upgrade>).reduce((acc, u) => acc + u.count, 0);
-          const hasAnimal = Object.values(state.upgrades as Record<string, Upgrade>).some(u => u.category === 'animal' && u.count > 0);
+          const totalUpgradesBought = Object.values(state.upgrades).reduce((acc, u) => acc + u.count, 0);
+          const totalAnimals = Object.values(state.upgrades).filter(u => u.category === 'animal').reduce((acc, u) => acc + u.count, 0);
 
-          const unlock = (id: string) => {
+          const unlockAch = (id: string) => {
             if (newAchievements[id] && !newAchievements[id].unlocked) {
               newAchievements[id] = { ...newAchievements[id], unlocked: true, unlockedAt: Date.now() };
               newAchievementId = id;
@@ -204,36 +261,49 @@ export const useGameStore = create<GameState>()(
             }
           };
 
-          if (state.totalAmor >= 1) unlock('primer-toque');
-          if (state.totalAmor >= 100) unlock('100-amor');
-          if (state.totalAmor >= 500) unlock('500-amor');
-          if (state.totalAmor >= 2411) unlock('aniversario');
-          if (state.totalAmor >= 3000) unlock('primer-animal');
-          if (state.totalAmor >= 6363) unlock('numero-63');
-          if (state.totalAmor >= 10000) unlock('10000-amor');
-          if (state.totalAmor >= 50000) unlock('aprender-besar');
-          if (state.totalAmor >= 100000) unlock('100000-amor');
-          if (state.totalAmor >= 1000000) unlock('1m-amor');
-          if (state.totalAmor >= 10000000) unlock('10m-amor');
-          if (state.totalAmor >= 100000000) unlock('100m-amor');
-          if (totalUpgradesBought >= 1) unlock('primer-compra');
-          if (totalUpgradesBought >= 5) unlock('beso-barbilla');
-          if (totalUpgradesBought >= 10) unlock('cn-amor');
-          if (totalUpgradesBought >= 25) unlock('sin-parar');
-          if (hasAnimal) unlock('primer-animal');
-          if (state.upgrades['lola']?.count >= 1) unlock('lola-desbloqueada');
-          if (state.upgrades['unicornio']?.count >= 1) unlock('unicornio-desbloqueado');
-          if ((state.totalClicks || 0) >= 100) unlock('liam-veloz');
-          if ((state.totalSurprises || 0) >= 5) unlock('surprise-master');
+          if (state.totalClicks >= 1) unlockAch('primer-click');
+          if (state.totalClicks >= 100) unlockAch('100-clics');
+          if (state.totalClicks >= 1000) unlockAch('1000-clics');
+          if (state.totalClicks >= 10000) unlockAch('10000-clics');
+          if (totalUpgradesBought >= 1) unlockAch('primer-compra');
+          if (totalUpgradesBought >= 50) unlockAch('50-mejoras');
+          if (totalUpgradesBought >= 100) unlockAch('100-mejoras');
+          if (totalAnimals >= 1) unlockAch('primer-animal');
+          if (totalAnimals >= 10) unlockAch('zoologico');
+          if (state.totalSurprises >= 5) unlockAch('cazador-sorpresas');
+          if (state.totalSurprises >= 25) unlockAch('maestra-sorpresas');
+          if (state.totalAmor >= 1000000) unlockAch('millonaria');
+          if (state.totalAmor >= 1000000000) unlockAch('billonaria');
+          if (state.upgrades['viaje-paris']?.count >= 1) unlockAch('viajera');
+          if (state.upgrades['casa']?.count >= 1) unlockAch('futuro');
 
-          if (updated) return { achievements: newAchievements, newAchievementId };
+          // Check Letters
+          const newLetters = { ...state.letters };
+          let newLetterId = state.newLetterId;
+          
+          Object.values(newLetters).forEach(letter => {
+            if (!letter.unlocked && state.totalAmor >= letter.requiredAmor) {
+              newLetters[letter.id] = { ...letter, unlocked: true };
+              newLetterId = letter.id;
+              updated = true;
+            }
+          });
+
+          if (updated) {
+            return { 
+              achievements: newAchievements, 
+              newAchievementId,
+              letters: newLetters,
+              newLetterId
+            };
+          }
           return state;
         });
       },
     }),
     {
-      name: 'liam-nicole-game-v2',
-      partialize: (state: any) => ({
+      name: 'liam-nicole-game-v3', // Changed version to clear old save structures
+      partialize: (state) => ({
         amor: state.amor,
         totalAmor: state.totalAmor,
         clickPower: state.clickPower,
@@ -241,9 +311,11 @@ export const useGameStore = create<GameState>()(
         lastSaved: state.lastSaved,
         upgrades: state.upgrades,
         achievements: state.achievements,
-        totalClicks: state.totalClicks || 0,
-        totalSurprises: state.totalSurprises || 0,
+        letters: state.letters,
+        totalClicks: state.totalClicks,
+        totalSurprises: state.totalSurprises,
       }),
     }
   )
 );
+
